@@ -5943,7 +5943,7 @@ async fn download_attachment_with_original_name(
     account_uin: &str,
 ) -> Result<(String, String), String> {
     let clean_name = crate::chat::resolve_attachment_file_name(Some(file_name), file_name, url);
-    let resp = client
+    let mut resp = client
         .get(url)
         .send()
         .await
@@ -5951,20 +5951,99 @@ async fn download_attachment_with_original_name(
     if !resp.status().is_success() {
         return Err(format!("Máy chủ trả về mã HTTP {}", resp.status()));
     }
-    let bytes = resp
-        .bytes()
-        .await
-        .map_err(|e| format!("Lỗi đọc dữ liệu tập tin: {e}"))?;
 
     let _ = download_dir;
     let category = crate::storage_manager::MediaCategory::from_filename(&clean_name);
     let target_dir = crate::storage_manager::ensure_media_category_dir(account_uin, category);
 
-    tokio::task::spawn_blocking(move || {
-        crate::storage_manager::write_unique_file_atomic(&target_dir, &clean_name, &bytes)
-    })
-    .await
-    .map_err(|e| format!("Lỗi tác vụ lưu file: {e}"))?
+    let (final_name, dest_path, mut std_file) =
+        tokio::task::spawn_blocking(move || create_unique_attachment_file(&target_dir, &clean_name))
+            .await
+            .map_err(|e| format!("Lỗi tác vụ tạo file: {e}"))??;
+
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<Vec<u8>>(4);
+    let dest_for_writer = dest_path.clone();
+    let writer = tokio::task::spawn_blocking(move || -> Result<(), String> {
+        use std::io::Write;
+        while let Some(chunk) = rx.blocking_recv() {
+            if let Err(e) = std_file.write_all(&chunk) {
+                drop(std_file);
+                let _ = std::fs::remove_file(&dest_for_writer);
+                return Err(format!("Không thể ghi tập tin: {e}"));
+            }
+        }
+        if let Err(e) = std_file.flush() {
+            drop(std_file);
+            let _ = std::fs::remove_file(&dest_for_writer);
+            return Err(format!("Không thể hoàn tất ghi tập tin: {e}"));
+        }
+        Ok(())
+    });
+
+    let mut stream_err: Option<String> = None;
+    loop {
+        match resp.chunk().await {
+            Ok(Some(chunk)) => {
+                if tx.send(chunk.to_vec()).await.is_err() {
+                    break;
+                }
+            }
+            Ok(None) => break,
+            Err(e) => {
+                stream_err = Some(format!("Lỗi đọc dữ liệu tập tin: {e}"));
+                break;
+            }
+        }
+    }
+    drop(tx);
+
+    let write_res = writer
+        .await
+        .map_err(|e| format!("Lỗi tác vụ ghi file: {e}"))?;
+    if let Some(err) = stream_err {
+        let _ = std::fs::remove_file(&dest_path);
+        return Err(err);
+    }
+    write_res?;
+
+    Ok((final_name, dest_path.display().to_string()))
+}
+
+fn create_unique_attachment_file(
+    target_dir: &std::path::Path,
+    name: &str,
+) -> Result<(String, std::path::PathBuf, std::fs::File), String> {
+    std::fs::create_dir_all(target_dir)
+        .map_err(|e| format!("Không thể tạo thư mục lưu file: {e}"))?;
+
+    let (stem, ext) = match name.rfind('.') {
+        Some(dot_idx) if dot_idx > 0 && dot_idx + 1 < name.len() => {
+            (&name[..dot_idx], Some(&name[dot_idx + 1..]))
+        }
+        _ => (name, None),
+    };
+
+    let mut dest_path = target_dir.join(name);
+    let mut final_name = name.to_string();
+    let mut suffix_idx = 1_u32;
+    loop {
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&dest_path)
+        {
+            Ok(file) => return Ok((final_name, dest_path, file)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                final_name = match ext {
+                    Some(e) => format!("{stem} ({suffix_idx}).{e}"),
+                    None => format!("{stem} ({suffix_idx})"),
+                };
+                dest_path = target_dir.join(&final_name);
+                suffix_idx += 1;
+            }
+            Err(e) => return Err(format!("Không thể tạo tập tin: {e}")),
+        }
+    }
 }
 
 /// Download a photo or video and save it straight into the OS Downloads folder (no

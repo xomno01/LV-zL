@@ -386,7 +386,7 @@ fn main() -> Result<()> {
             .with_decorations(false)
             .with_inner_size([1020.0, 700.0])
             .with_min_inner_size([480.0, 360.0])
-            .with_title("ctdozlite");
+            .with_title("LV zL");
         if let Some(icon) = gui::load_app_icon() {
             viewport = viewport.with_icon(std::sync::Arc::new(icon));
         }
@@ -413,7 +413,7 @@ fn main() -> Result<()> {
         // Borrowed, not moved: the guard (and its lock) must outlive the creator closure.
         let show_target = instance_guard.as_mut();
         let res = eframe::run_native(
-            "ctdozlite",
+            "LV zL",
             native_options,
             Box::new(move |cc| {
                 if let Some(guard) = show_target {

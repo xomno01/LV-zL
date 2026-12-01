@@ -1,4 +1,22 @@
-# ctdozlite
+<p align="center">
+  <img src="docs/assets/lv-zl-logo.png" alt="LV zL Logo" width="128" height="128" />
+</p>
+
+# LV zL
+
+**LV zL** là bản build tùy biến dựa trên **[ctdoteam1110/ctdozlite](https://github.com/ctdoteam1110/ctdozlite) (`v0.1.5`)** — client Zalo Desktop thuần **Rust** (`eframe`/`egui` + `ratatui`), kết nối trực tiếp API & WebSocket của Zalo Web/PC (**không Electron, không Chromium, không Node.js**).
+
+> [!NOTE]
+> **Ghi công & Nguồn Fork (Fork Attribution):**
+> Dự án gốc là **[ctdozlite](https://github.com/ctdoteam1110/ctdozlite)** của đội ngũ **ctdoteam1110** (`MIT OR Apache-2.0`). Toàn bộ lõi giao thức Zalo, đồng bộ Dual Sync V1/V2, gọi thoại/video ZRTP/H.264, TUI, Storage Manager, App Lock và giao diện nền đều thuộc công sức của tác giả chính tại repo upstream.
+>
+> **Các bổ sung riêng trong bản fork `LV zL`:**
+> - **Logo & nhận diện riêng (`LV zL`):** Bộ icon `app_icon.png` / `app_icon.ico` và tiêu đề cửa sổ/tray riêng.
+> - **Stream tải tệp đính kèm ít RAM:** Tải tệp theo từng chunk qua `mpsc::channel` và ghi file nguyên tử (`OpenOptions::create_new`), tự dọn file dở khi lỗi.
+> - **Mở nhiều cửa sổ nhanh theo tài khoản:** Thêm nút **Mở cửa sổ** ngay cạnh từng tài khoản đã lưu (`--gui --profile acc_<uin>`).
+> - **Khắc phục UI Windows:** Chống dán ảnh `Ctrl+V` bị trùng (`120ms` debounce) và bỏ qua render khi cửa sổ đang thu nhỏ (`minimized`).
+
+---
 
 **[Tiếng Việt](README.md)** · **[English](docs/i18n/README_EN.md)** · **[한국어](docs/i18n/README_KO.md)** · **[日本語](docs/i18n/README_JA.md)** · **[简体中文](docs/i18n/README_ZH.md)**
 

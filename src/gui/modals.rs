@@ -1699,6 +1699,7 @@ impl ZaloGuiApp {
         let mut apply_proxy_now = false;
         let mut clear_proxy_now = false;
         let mut spawn_multi_zalo = false;
+        let mut spawn_multi_profile: Option<String> = None;
         let mut pick_dl_dir = false;
         let mut open_dl_dir = false;
         let mut pick_storage_root = false;
@@ -2381,6 +2382,22 @@ impl ZaloGuiApp {
                                                                     .clicked()
                                                                     {
                                                                         switch_to_uin = Some(acc.uin.clone());
+                                                                    }
+                                                                    let win_btn = egui::Button::new(
+                                                                        RichText::new(format!("{} Mở cửa sổ", lucide::PLUS))
+                                                                            .size(11.5)
+                                                                            .color(pal.text_primary),
+                                                                    )
+                                                                    .fill(pal.bg_elevated)
+                                                                    .stroke(Stroke::new(1.0_f32, pal.border))
+                                                                    .rounding(Rounding::same(6.0));
+                                                                    if ui
+                                                                        .add(win_btn)
+                                                                        .on_hover_cursor(CursorIcon::PointingHand)
+                                                                        .on_hover_text("Mở tài khoản này trong cửa sổ độc lập (--profile)")
+                                                                        .clicked()
+                                                                    {
+                                                                        spawn_multi_profile = Some(format!("acc_{}", acc.uin));
                                                                     }
                                                                 }
                                                             });
@@ -5085,11 +5102,21 @@ impl ZaloGuiApp {
                 });
             }
         }
-        if spawn_multi_zalo {
-            let profile = self.settings.multi_profile_name.trim().to_string();
-            if profile.is_empty() {
+        let launch_profile = if let Some(p) = spawn_multi_profile {
+            Some(p)
+        } else if spawn_multi_zalo {
+            let p = self.settings.multi_profile_name.trim().to_string();
+            if p.is_empty() {
                 self.show_toast("⚠️ Vui lòng nhập tên Profile (ví dụ: acc2)");
-            } else if let Ok(exe) = std::env::current_exe() {
+                None
+            } else {
+                Some(p)
+            }
+        } else {
+            None
+        };
+        if let Some(profile) = launch_profile {
+            if let Ok(exe) = std::env::current_exe() {
                 let mut cmd = std::process::Command::new(exe);
                 cmd.arg("--gui").arg("--profile").arg(&profile);
                 if !self.settings.proxy_url.trim().is_empty() {

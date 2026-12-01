@@ -450,7 +450,7 @@ mod win32_frameless {
         }
 
         // Prefer exact main window title lookup before falling back to active/size heuristics.
-        let by_title = find_thread_window_by_title("ctdozlite");
+        let by_title = find_thread_window_by_title("LV zL");
         if by_title != 0 {
             return by_title;
         }
@@ -3832,9 +3832,9 @@ impl ZaloGuiApp {
         }
         let total_unread: usize = self.unread_counts.values().sum();
         let title = if total_unread > 0 {
-            format!("({total_unread}) ctdozlite")
+            format!("({total_unread}) LV zL")
         } else {
-            "ctdozlite".to_string()
+            "LV zL".to_string()
         };
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
     }
@@ -6446,9 +6446,10 @@ impl ZaloGuiApp {
             return;
         }
 
+        let minimized = ctx.input(|i| i.viewport().minimized.unwrap_or(false));
         let scr_check = ctx.screen_rect();
-        if scr_check.width() < 64.0 || scr_check.height() < 64.0 {
-            if self.incoming_popup.is_some() && self.settings.enable_notifications {
+        if minimized || scr_check.width() < 64.0 || scr_check.height() < 64.0 {
+            if !minimized && self.incoming_popup.is_some() && self.settings.enable_notifications {
                 let pal = self.cached_palette.clone();
                 self.render_toast_overlay(ctx, &pal);
             }
@@ -7009,7 +7010,7 @@ impl ZaloGuiApp {
 
                     ui.add_space(6.0);
                     ui.label(
-                        RichText::new("ctdozlite")
+                        RichText::new("LV zL")
                             .color(pal.text_primary)
                             .size(13.5)
                             .strong(),

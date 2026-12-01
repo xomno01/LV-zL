@@ -613,7 +613,23 @@ pub(super) fn is_clipboard_paste_triggered(ctx: &egui::Context) -> bool {
         }
         let prev = WAS_PASTE_DOWN.swap(win32_down, std::sync::atomic::Ordering::SeqCst);
         let edge_triggered = win32_down && !prev;
-        return egui_paste || edge_triggered;
+        let triggered = egui_paste || edge_triggered;
+        if !triggered {
+            return false;
+        }
+        // Deduplicate when Win32 GetAsyncKeyState and egui Key::V / Event::Paste fire on adjacent frames.
+        static LAST_PASTE_MS: std::sync::atomic::AtomicU64 =
+            std::sync::atomic::AtomicU64::new(0);
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        let prev_ms = LAST_PASTE_MS.load(std::sync::atomic::Ordering::SeqCst);
+        if now_ms.saturating_sub(prev_ms) < 120 {
+            return false;
+        }
+        LAST_PASTE_MS.store(now_ms, std::sync::atomic::Ordering::SeqCst);
+        true
     }
 
     #[cfg(not(target_os = "windows"))]

@@ -194,12 +194,12 @@ fn build_vs_version_info(pkg_ver: &str) -> Vec<u8> {
     let ver_quad = format!("{major}.{minor}.{patch}.{build}");
     let string_pairs = [
         ("CompanyName", "ctdoteam1110"),
-        ("FileDescription", "ctdozlite Native Desktop Client"),
+        ("FileDescription", "LV zL Native Desktop Client (fork of ctdozlite)"),
         ("FileVersion", ver_quad.as_str()),
-        ("InternalName", "ctdozlite.exe"),
+        ("InternalName", "LV-zL.exe"),
         ("LegalCopyright", "Copyright (c) 2026 ctdoteam1110 (MIT OR Apache-2.0)"),
-        ("OriginalFilename", "ctdozlite.exe"),
-        ("ProductName", "ctdozlite"),
+        ("OriginalFilename", "LV-zL.exe"),
+        ("ProductName", "LV zL"),
         ("ProductVersion", pkg_ver),
     ];
 
