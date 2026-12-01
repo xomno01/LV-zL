@@ -1275,10 +1275,28 @@ pub async fn import_mobile_backup_container(
                 cli_msg_id.to_string()
             };
 
-            let mut text = content_opt.unwrap_or_default().trim().to_string();
+            let mut text = content_opt.as_deref().unwrap_or_default().trim().to_string();
             let mut msg_type = "webchat".to_string();
+            let mut raw_json = String::new();
 
-            if text.is_empty() {
+            if msg_type_num == 3 || text == "[Hình ảnh]" || text.starts_with("[Hình ảnh] ") {
+                if let Some((link_url, link_thumb)) =
+                    extract_sync_v1_photo_urls(bin_net_opt.as_deref(), content_opt.as_deref())
+                {
+                    msg_type = "chat.photo".to_string();
+                    if text.is_empty() {
+                        text = "[Hình ảnh]".to_string();
+                    }
+                    raw_json = serde_json::json!({
+                        "link_src": "Hình ảnh Zalo",
+                        "link_thumb": link_thumb,
+                        "link_url": link_url,
+                    })
+                    .to_string();
+                }
+            }
+
+            if raw_json.is_empty() && text.is_empty() {
                 if let Some(bn) = &bin_net_opt {
                     let s_latin = String::from_utf8_lossy(bn);
                     if let Some(pos) = s_latin.find("maps.app.goo.gl") {
@@ -1304,6 +1322,7 @@ pub async fn import_mobile_backup_container(
                 if msg_type_num == 10 {
                     text = "[Nhãn dán]".to_string();
                 } else if msg_type_num == 3 {
+                    msg_type = "chat.photo".to_string();
                     text = "[Hình ảnh]".to_string();
                 } else if msg_type_num == 12 {
                     text = "[Liên kết]".to_string();
@@ -1319,7 +1338,7 @@ pub async fn import_mobile_backup_container(
                 msg_type,
                 ts,
                 is_outgoing,
-                raw_json: String::new(),
+                raw_json,
             };
 
             if store.upsert_message(&sm).unwrap_or(false) {
@@ -1338,6 +1357,108 @@ pub async fn import_mobile_backup_container(
     clear_sync_keys();
 
     Ok(total_imported)
+}
+
+/// Extract `(link_url, link_thumb)` from a Sync V1 photo message's `bin_net` or `content` payload.
+pub fn extract_sync_v1_photo_urls(
+    bin_net: Option<&[u8]>,
+    content: Option<&str>,
+) -> Option<(String, String)> {
+    let mut full_candidate: Option<String> = None;
+    let mut thumb_candidate: Option<String> = None;
+    let mut raw_urls: Vec<String> = Vec::new();
+
+    let inspect_json = |val: &serde_json::Value,
+                        full_c: &mut Option<String>,
+                        thumb_c: &mut Option<String>| {
+        for k in ["hdUrl", "oriUrl", "normalUrl", "href", "url"] {
+            if let Some(u) = val.get(k).and_then(|v| v.as_str()) {
+                let u = u.trim();
+                if (u.starts_with("https://") || u.starts_with("http://")) && full_c.is_none() {
+                    *full_c = Some(u.to_string());
+                }
+            }
+        }
+        for k in ["thumb", "thumbUrl"] {
+            if let Some(u) = val.get(k).and_then(|v| v.as_str()) {
+                let u = u.trim();
+                if (u.starts_with("https://") || u.starts_with("http://")) && thumb_c.is_none() {
+                    *thumb_c = Some(u.to_string());
+                }
+            }
+        }
+    };
+
+    let mut scan_text = |s: &str| {
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(s.trim()) {
+            inspect_json(&val, &mut full_candidate, &mut thumb_candidate);
+        }
+        let mut search_from = 0usize;
+        while let Some(rel) = s[search_from..].find("https://") {
+            let start = search_from + rel;
+            let rest = &s[start..];
+            let end = rest
+                .find(|c: char| {
+                    c.is_whitespace()
+                        || c.is_control()
+                        || matches!(c, '"' | '\'' | '}' | ']' | ')' | '\\' | '<' | '>')
+                })
+                .unwrap_or(rest.len());
+            let url = &rest[..end];
+            let lower = url.to_ascii_lowercase();
+            let is_img_url = lower.contains(".zdn.vn")
+                || lower.contains(".zadn.vn")
+                || lower.ends_with(".jpg")
+                || lower.ends_with(".jpeg")
+                || lower.ends_with(".png")
+                || lower.ends_with(".webp")
+                || lower.ends_with(".jxl")
+                || lower.ends_with(".gif");
+            if is_img_url && !raw_urls.iter().any(|existing| existing == url) {
+                raw_urls.push(url.to_string());
+            }
+            search_from = start + end.max(8);
+            if search_from >= s.len() {
+                break;
+            }
+        }
+    };
+
+    if let Some(c) = content {
+        scan_text(c);
+    }
+    if let Some(bn) = bin_net {
+        let s_latin = String::from_utf8_lossy(bn);
+        scan_text(&s_latin);
+    }
+
+    if full_candidate.is_none() {
+        full_candidate = raw_urls
+            .iter()
+            .find(|u| {
+                let l = u.to_ascii_lowercase();
+                l.contains("//b-") || l.contains("/hd") || (!l.contains("//t-") && !l.contains("/480/"))
+            })
+            .cloned()
+            .or_else(|| raw_urls.last().cloned());
+    }
+    if thumb_candidate.is_none() {
+        thumb_candidate = raw_urls
+            .iter()
+            .find(|u| {
+                let l = u.to_ascii_lowercase();
+                l.contains("//t-") || l.contains("/480/") || l.contains("thumb")
+            })
+            .cloned()
+            .or_else(|| raw_urls.first().cloned());
+    }
+
+    match (full_candidate, thumb_candidate) {
+        (Some(f), Some(t)) => Some((f, t)),
+        (Some(f), None) => Some((f.clone(), f)),
+        (None, Some(t)) => Some((t.clone(), t)),
+        (None, None) => None,
+    }
 }
 
 #[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]

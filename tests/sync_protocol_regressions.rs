@@ -203,3 +203,26 @@ fn remove_sync_v2_session_clears_pending_batches_only_for_that_session() {
     );
     assert_eq!(pending_sync_v2_batch_count(sid_b), 0);
 }
+
+#[test]
+fn extract_sync_v1_photo_urls_parses_json_and_raw_bin_net() {
+    let json_payload = r#"{"hdUrl":"https://b-f65-zpg-r.zdn.vn/7374709768946636352/2feb4c3f23aba3f5faba.jpg","thumb":"https://t-f65-zpg-r.zdn.vn/480/7374709768946636352/2feb4c3f23aba3f5faba.jpg"}"#;
+    let (url, thumb) =
+        zalo_rust::history_sync::extract_sync_v1_photo_urls(None, Some(json_payload))
+            .expect("json photo urls");
+    assert_eq!(
+        url,
+        "https://b-f65-zpg-r.zdn.vn/7374709768946636352/2feb4c3f23aba3f5faba.jpg"
+    );
+    assert_eq!(
+        thumb,
+        "https://t-f65-zpg-r.zdn.vn/480/7374709768946636352/2feb4c3f23aba3f5faba.jpg"
+    );
+
+    let bin_payload = b"\x08\x03\x12\x40https://t-f65-zpg-r.zdn.vn/480/123/abc.jpg\x00\x1a\x3chttps://b-f65-zpg-r.zdn.vn/123/abc.jpg\x04";
+    let (url2, thumb2) =
+        zalo_rust::history_sync::extract_sync_v1_photo_urls(Some(bin_payload), None)
+            .expect("binary bin_net photo urls");
+    assert_eq!(url2, "https://b-f65-zpg-r.zdn.vn/123/abc.jpg");
+    assert_eq!(thumb2, "https://t-f65-zpg-r.zdn.vn/480/123/abc.jpg");
+}
